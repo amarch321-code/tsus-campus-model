@@ -11,6 +11,7 @@
 <meta property="og:description" content="Interactive 3D model of The Shri Ram Universal School, Mansarovar, Jaipur, with the proposed G+4 block joined to today's building. Made by Amarjeet Choudhary.">
 <meta property="og:image" content="https://amarch321-code.github.io/tsus-campus-model/thumb.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%231A2042%22/%3E%3Crect x=%227%22 y=%2214%22 width=%2210%22 height=%2211%22 fill=%22%23fff%22/%3E%3Crect x=%2217%22 y=%227%22 width=%228%22 height=%2218%22 fill=%22%23E0601E%22/%3E%3C/svg%3E">
 <style>body{margin:0;padding:0}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -341,7 +342,7 @@ body.overlay #c{visibility:hidden}
   </header>
   <div class="grid" id="galGrid"></div>
 </div>
-<div class="vplayer vert" id="vplayer" hidden><div class="vp-in"><video id="vid" controls playsinline preload="none" poster="video/poster-explainer.jpg" src="video/tsus-explainer-9x16-web.mp4"></video><p id="vidCap">Explainer: today's campus, the new G+4 block and a construction time-lapse, rendered in Blender.</p></div><button class="btn" id="vidClose">Close video</button></div>
+<div class="vplayer vert" id="vplayer" hidden><div class="vp-in"><video id="vid" controls playsinline preload="none" src="video/tsus-explainer-9x16-web.mp4"></video><p id="vidCap">Explainer: today's campus, the new G+4 block and a construction time-lapse, rendered in Blender.</p></div><button class="btn" id="vidClose">Close video</button></div>
 <div class="lightbox" id="lightbox" hidden><div><img id="lbImg" alt=""><p id="lbCap"></p></div><button class="btn" id="lbClose">Close</button></div>
 <div class="vcap" id="vcap"><div class="vcap-in"><span class="vk" id="vcapK"></span><span class="vt" id="vcapT"></span><span class="vs" id="vcapS"></span></div></div>
 <div class="vbadge" id="vbadge"></div>
@@ -378,6 +379,13 @@ const pick=a=>a[Math.floor(R()*a.length)];
 const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
 const lerp=(a,b,t)=>a+(b-a)*t;
 function getJSON(url){ return new Promise((res,rej)=>{ const x=new XMLHttpRequest(); x.open('GET',url); x.responseType='json'; x.onload=()=>x.status<400&&x.response?res(x.response):rej(new Error(url)); x.onerror=()=>rej(new Error(url)); x.send(); }); }
+// Start the heavy downloads straight away so they overlap with building the campus geometry.
+// Phones and tablets get lighter satellite images; screenshots/exports keep the full-size originals.
+const LITE=matchMedia('(pointer:coarse)').matches||Math.min(innerWidth,innerHeight)<820;
+const SAT=SHOT?['ctx/sat_core.jpg','ctx/sat_wide.jpg']:LITE?['ctx/sat_core_m.jpg','ctx/sat_wide_m.jpg']:['ctx/sat_core_d.jpg','ctx/sat_wide_d.jpg'];
+const PRE_IMG=SAT.map(u=>{ const i=new Image(); i.decoding='async'; i.src=u; return i; });
+const PRE_JSON=[getJSON('ctx/buildings.json'),getJSON('ctx/trees.json'),getJSON('ctx/strip.json').catch(()=>({trees:[],b:[]}))];
+PRE_JSON.forEach(p=>p.catch(()=>{}));
 
 /* ---------------- renderer, scene, camera ---------------- */
 const canvas=$('c');
@@ -1118,7 +1126,7 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(4000,32,16),skyMat); sky.rende
 scene.fog=new THREE.Fog(new THREE.Color('#DCE6EC'),520,2400);
 const hemi=new THREE.HemisphereLight('#D6E7FF','#9C8C70',.2); scene.add(hemi);
 const sun=new THREE.DirectionalLight('#FFF3E0',2.2); sun.castShadow=true;
-sun.shadow.mapSize.set(SHOT?8192:4096,SHOT?8192:4096);
+sun.shadow.mapSize.set(SHOT?8192:LITE?2048:4096,SHOT?8192:LITE?2048:4096); // phones: lighter shadow map
 Object.assign(sun.shadow.camera,{left:-185,right:185,top:185,bottom:-185,near:10,far:1400});
 sun.shadow.bias=-.0003; sun.shadow.normalBias=.04; sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun); scene.add(sun.target); sun.target.position.set(-10,0,15);
@@ -1360,7 +1368,7 @@ function closeLB(){ $('lightbox').hidden=true; }
 $('galBtn').addEventListener('click',openGallery); $('galClose').addEventListener('click',()=>{$('gallery').hidden=true;}); $('lbClose').addEventListener('click',closeLB);
 $('lightbox').addEventListener('click',e=>{ if(e.target.id==='lightbox') closeLB(); });
 let vidOpened=false;
-function openVideo(){ stopTour(); exitWalk(); vidOpened=true; $('vplayer').hidden=false; const v=$('vid'); try{ const p=v.play(); if(p&&p.catch) p.catch(()=>{}); }catch(e){} $('vidClose').focus(); }
+function openVideo(){ stopTour(); exitWalk(); vidOpened=true; $('vplayer').hidden=false; const v=$('vid'); if(!v.getAttribute('poster')) v.setAttribute('poster','video/poster-explainer.jpg'); try{ const p=v.play(); if(p&&p.catch) p.catch(()=>{}); }catch(e){} $('vidClose').focus(); }
 function closeVideo(){ const v=$('vid'); try{ v.pause(); }catch(e){} $('vplayer').hidden=true; }
 $('vidBtn').addEventListener('click',openVideo); $('vidClose').addEventListener('click',closeVideo);
 
@@ -1512,16 +1520,20 @@ function loop(now){
 }
 
 /* ---------------- start ---------------- */
-function loadTex(url,mat){ return new Promise(res=>{ new THREE.TextureLoader().load(url,t=>{ t.encoding=THREE.sRGBEncoding; t.anisotropy=MAXANI; mat.map=t; mat.needsUpdate=true; const s=STYLE.find(x=>x.m===mat); if(s) s.map=t; res(true); },undefined,()=>res(false)); }); }
+function texFromImg(img,mat){ return new Promise(res=>{
+  const done=()=>{ if(!img.naturalWidth){ res(false); return; } const t=new THREE.Texture(img); t.encoding=THREE.sRGBEncoding; t.anisotropy=MAXANI; t.needsUpdate=true; mat.map=t; mat.needsUpdate=true; const s=STYLE.find(x=>x.m===mat); if(s) s.map=t; res(true); };
+  if(img.complete) done(); else { img.addEventListener('load',done,{once:true}); img.addEventListener('error',()=>res(false),{once:true}); } }); }
 async function start(){
   $('loadMsg').textContent='Loading satellite ground and neighbourhood…';
   try{ await Promise.race([Promise.all(['700 150px "Barlow Condensed"','600 150px "Barlow"'].map(f=>document.fonts.load(f))),new Promise(r=>setTimeout(r,2500))]); }catch(e){}
   buildSigns();
-  const [w,c]=await Promise.all([loadTex('ctx/sat_wide.jpg',MAT.sat),loadTex('ctx/sat_core.jpg',MAT.satCore)]);
-  if(MAT.sat.map){ MAT.ctxRoof.map=MAT.sat.map; MAT.ctxRoof.needsUpdate=true; const s=STYLE.find(x=>x.m===MAT.ctxRoof); if(s) s.map=MAT.sat.map; }
-  if(!w) satWide.visible=false; if(!c) satCore.visible=false;
+  const wideP=texFromImg(PRE_IMG[1],MAT.sat).then(w=>{
+    if(w){ MAT.ctxRoof.map=MAT.sat.map; MAT.ctxRoof.needsUpdate=true; const s=STYLE.find(x=>x.m===MAT.ctxRoof); if(s) s.map=MAT.sat.map; } else satWide.visible=false; return w; });
+  const c=await texFromImg(PRE_IMG[0],MAT.satCore);
+  if(!c) satCore.visible=false;
+  if(SHOT) await wideP; // exports need the whole ground before the first frame
   try{
-    const [bl,tr,st]=await Promise.all([getJSON('ctx/buildings.json'),getJSON('ctx/trees.json'),getJSON('ctx/strip.json').catch(()=>({trees:[],b:[]}))]);
+    const [bl,tr,st]=await Promise.all(PRE_JSON);
     buildFootprints(bl,G.context,false);
     const r=rng(99);
     const segD=(x,z,pts)=>{ let d=1e9; for(let i=0;i<pts.length-1;i++){ const a=pts[i],b=pts[i+1],vx=b[0]-a[0],vz=b[1]-a[1],L2=vx*vx+vz*vz; let t=((x-a[0])*vx+(z-a[1])*vz)/L2; t=Math.max(0,Math.min(1,t)); d=Math.min(d,Math.hypot(x-a[0]-vx*t,z-a[1]-vz*t)); } return d; };
